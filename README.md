@@ -18,6 +18,8 @@ listed, and we contact the email given if we list it. We never list gambling, cr
 ## Try it on Glama
 
 [![rbreen983/stepthrough-saas-mcp MCP server](https://glama.ai/mcp/servers/rbreen983/stepthrough-saas-mcp/badges/score.svg)](https://glama.ai/mcp/servers/rbreen983/stepthrough-saas-mcp)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-rbreen983-stepthrough-saas-mcp-0dde150f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-rbreen983-stepthrough-saas-mcp-0dde150f)
+
 
 This server is listed on [Glama](https://glama.ai/mcp/servers/rbreen983/stepthrough-saas-mcp), where you can browse its
 tools, check its quality score and test it online with the [MCP Inspector](https://glama.ai/mcp/inspector) before you
