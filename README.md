@@ -15,6 +15,14 @@ category names. This directory is separate from the Stepthrough AI tools directo
 The directory opened on December 26, 2026. Every submission is stored and reviewed by a person before anything is
 listed, and we contact the email given if we list it. We never list gambling, crypto or adult products.
 
+## Try it on Glama
+
+[![rbreen983/stepthrough-saas-mcp MCP server](https://glama.ai/mcp/servers/rbreen983/stepthrough-saas-mcp/badges/score.svg)](https://glama.ai/mcp/servers/rbreen983/stepthrough-saas-mcp)
+
+This server is listed on [Glama](https://glama.ai/mcp/servers/rbreen983/stepthrough-saas-mcp), where you can browse its
+tools, check its quality score and test it online with the [MCP Inspector](https://glama.ai/mcp/inspector) before you
+connect it.
+
 ## Connect
 
 ### Claude Code
