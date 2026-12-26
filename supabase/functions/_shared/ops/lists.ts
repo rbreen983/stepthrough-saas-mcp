@@ -1,0 +1,2 @@
+// Freemail hosts: no per-email-domain limit for these (trimmed from the private ops/lists.ts module).
+export const FREE: string[] = ["gmail.com", "googlemail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "proton.me", "protonmail.com", "aol.com", "live.com", "qq.com", "163.com", "126.com", "yandex.com", "yandex.ru", "me.com", "mail.com", "gmx.com", "zoho.com", "hey.com", "pm.me", "msn.com", "ymail.com", "foxmail.com", "naver.com", "tutanota.com", "duck.com", "mail.ru"];
