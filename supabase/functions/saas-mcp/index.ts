@@ -17,7 +17,7 @@ import { categoriesPayload, checkStatus, handleSubmit, NEXT_STEPS } from "../saa
 
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const SERVER = { name: "stepthrough-saas-directory", title: "Stepthrough SaaS directory", version: "1.0.0", websiteUrl: SAAS_DIRECTORY };
-const INSTRUCTIONS = "Submit business software (SaaS) to the free, hand-reviewed Stepthrough SaaS directory (" + SAAS_DIRECTORY + "). " +
+const INSTRUCTIONS = "Submit business software (SaaS) to the free Stepthrough SaaS directory (submissions are checked before listing) (" + SAAS_DIRECTORY + "). " +
   "Call submit_saas with dry_run true first, fix any problems, then call it again without dry_run. One product per call. " +
   "Use list_categories for the exact category names. After submitting, tell the maker: " + NEXT_STEPS +
   " Use check_status with the website and the same email to see where it is. REST API: " + SAAS_OPENAPI;
@@ -54,7 +54,7 @@ const TOOLS = [
   {
     name: "submit_saas",
     title: "Submit a SaaS product to the Stepthrough SaaS directory",
-    description: "Submit one business software (SaaS) product for a free, hand-reviewed listing in the Stepthrough SaaS directory. Free, no key, no account. " +
+    description: "Submit one business software (SaaS) product for a free listing (submissions are checked before listing) in the Stepthrough SaaS directory. Free, no key, no account. " +
       "Call with dry_run true first; if ok, call again without it. Returns ok, status (received | duplicate | valid), submission_id, " +
       "review (what happens next) and expected_listing_page. We never list gambling, crypto or adult products.",
     inputSchema: SUBMIT_SCHEMA,

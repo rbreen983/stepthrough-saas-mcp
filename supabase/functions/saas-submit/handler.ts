@@ -28,7 +28,7 @@ import { SAAS_CATEGORIES, SAAS_CATEGORY_NAMES, SAAS_DIRECTORY, SAAS_LISTINGS_JSO
 export const SAAS_SUBMIT_URL = "https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-submit";
 export const SAAS_MCP_URL = "https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-mcp";
 /** What an agent can tell the maker after a successful submit. No promise of a date: the directory is new. */
-export const NEXT_STEPS = "The SaaS directory is new: every submission is stored and reviewed by a person before anything is listed. We contact the email given if we list it. There is nothing else to do now.";
+export const NEXT_STEPS = "The SaaS directory is new: every submission is stored and checked (site reachable, real business software, not spam or a duplicate) before anything is listed. We contact the email given if we list it. There is nothing else to do now.";
 const DOCS = SAAS_OPENAPI;
 const SUBMITTED = SAAS_DIRECTORY + "/submitted", SUBMIT_ERROR = SAAS_DIRECTORY + "/submit-error";
 const IP_PER_HOUR = 20, IP_PER_DAY = 60, DOMAIN_PER_DAY = 25, DEDUPE_DAYS = 90;

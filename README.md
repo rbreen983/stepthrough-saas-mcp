@@ -1,7 +1,7 @@
 # Stepthrough SaaS directory: MCP server
 
-A small remote MCP server that lets an AI agent submit business software (SaaS) to the free, hand-reviewed
-[Stepthrough SaaS directory](https://ynteractive.com/content/saas), check whether a product is listed, and get the exact
+A small remote MCP server that lets an AI agent submit business software (SaaS) to the free
+[Stepthrough SaaS directory](https://ynteractive.com/content/saas) (submissions are checked before listing), check whether a product is listed, and get the exact
 category names. This directory is separate from the Stepthrough AI tools directory and has its own API and review queue.
 
 - **Endpoint:** `https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-mcp`
@@ -12,8 +12,8 @@ category names. This directory is separate from the Stepthrough AI tools directo
   ([OpenAPI](https://ynteractive.com/saas/openapi.json), [llms.txt](https://ynteractive.com/saas/llms.txt))
 - **Prefer a form?** [ynteractive.com/content/saas/submit](https://ynteractive.com/content/saas/submit)
 
-The directory opened on December 26, 2026. Every submission is stored and reviewed by a person before anything is
-listed, and we contact the email given if we list it. We never list gambling, crypto or adult products.
+The directory opened on December 26, 2026. Every submission is stored and checked (site reachable, real business software, not spam or a
+duplicate) before anything is listed, and we contact the email given if we list it. We never list gambling, crypto or adult products.
 
 ## Try it on Glama
 
