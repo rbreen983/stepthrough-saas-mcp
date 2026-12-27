@@ -4,7 +4,7 @@ A small remote MCP server that lets an AI agent submit business software (SaaS) 
 [Stepthrough SaaS directory](https://ynteractive.com/content/saas) (submissions are checked before listing), check whether a product is listed, and get the exact
 category names. This directory is separate from the Stepthrough AI tools directory and has its own API and review queue.
 
-- **Endpoint:** `https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-mcp`
+- **Endpoint:** `https://ynteractive.com/saas/mcp` (the older `https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-mcp` URL keeps working; the new one also works with mcp-remote and the TypeScript/Python SDKs)
 - **Transport:** Streamable HTTP (stateless JSON answers; no SSE stream, so `GET` returns 405)
 - **Auth:** none. No key, no account, free.
 - **Tools:** `submit_saas`, `check_status`, `list_categories`
@@ -28,7 +28,7 @@ connect it.
 ### Claude Code
 
 ```bash
-claude mcp add --transport http stepthrough-saas https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-mcp
+claude mcp add --transport http stepthrough-saas https://ynteractive.com/saas/mcp
 ```
 
 ### Claude Desktop / claude.ai
@@ -42,7 +42,7 @@ Or, in `claude_desktop_config.json`, through the `mcp-remote` bridge:
   "mcpServers": {
     "stepthrough-saas": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-mcp"]
+      "args": ["-y", "mcp-remote", "https://ynteractive.com/saas/mcp"]
     }
   }
 }
@@ -84,7 +84,7 @@ E-commerce, Marketing & email, Customer support, Developer tools, Analytics & re
 ## Try it with curl
 
 ```bash
-curl -s https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-mcp \
+curl -s https://ynteractive.com/saas/mcp \
   -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_categories","arguments":{}}}'
 ```
