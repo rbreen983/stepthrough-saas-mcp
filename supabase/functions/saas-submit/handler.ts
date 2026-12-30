@@ -13,22 +13,32 @@
 //                                            submission is in review. Without the matching email nothing about a submission is shown.
 //   OpenAPI: https://ynteractive.com/saas/openapi.json   llms: https://ynteractive.com/saas/llms.txt
 //
-// Phase 1: a stored submission is a saas_submissions row (status 'new') and nothing else. No email goes out and no
-// intake or listing job reads this table yet; phase 2 adds the confirm-by-reply flow after Robert reviews.
+// Phase 1 (Dec 26 2026): a stored submission was a saas_submissions row (status 'new') and nothing else.
+// Phase 2 (Dec 26 2026, Robert: "How about submit saas tool"): the same flow as AI tool submissions, kept separate.
+//   * newsletter_opt_in is always TRUE (Maker Notes; Dec 28 2026 (Robert: "if it's possible, we need to force opt-in. We are providing a value here."));
+//     newsletter_opt_in=false and newsletter_opt_out are ignored. The row's trigger (supabase/saas-intake.sql) adds the address with
+//     maker_notes_add_submitter(); unsubscribes and bounces always win. noreply addresses are added like submit-tool.
+//   * Answers are plain facts only: no asks or instructions aimed at AI agents (Robert, Dec 27), no paid options.
+//   * saas-intake (cron, every 10 min) vets the row (site reachable, not spam, not a duplicate), emails the maker a
+//     confirm-by-reply note and, once they reply, queues the card; scripts/saas-listing-pr.mjs adds it to
+//     content/saas-directory.json (the /content/saas pages only, never the AI tools directory).
 //
 // Abuse protection, the same as submit-tool: a honeypot field (company_site), dedupe of the same website within 90 days
 // (answered 200, not stored twice), a per-IP limit (client_ip_hash: salted SHA-256, never the raw IP), a per-email-domain
 // limit (company domains only) and 3 per email per hour, on top of the table trigger saas_submissions_rate_limit.
 // Deploy: supabase functions deploy saas-submit --no-verify-jwt (public). Redeploy saas-mcp too (it imports this file).
+import { COUNTRY_FIELD_DOC, optInFieldDoc, requestCountry, submitterConsent, webCountry } from "../_shared/newsletter-region.mjs";
 import { db, hostOf } from "../_shared/ops/core.ts";
 import { FREE } from "../_shared/ops/lists.ts";
 import { isSharedMailHost } from "../_shared/ops/support-box.ts";
+import { cleanPhone, PHONE_FIELD, PHONE_IGNORED, phoneIgnored } from "../_shared/phone.ts";
 import { SAAS_CATEGORIES, SAAS_CATEGORY_NAMES, SAAS_DIRECTORY, SAAS_LISTINGS_JSON, SAAS_LLMS, SAAS_OPENAPI, SAAS_SUBMIT_PAGE, saasCategoryName, saasCategoryPage } from "../_shared/saas-categories.ts";
+import { FEEDBACK_URL } from "../_shared/api-feedback.ts"; // Dec 28 2026: plain feedback_url field in successful answers
 
 export const SAAS_SUBMIT_URL = "https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-submit";
 export const SAAS_MCP_URL = "https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-mcp";
-/** What an agent can tell the maker after a successful submit. No promise of a date: the directory is new. */
-export const NEXT_STEPS = "The SaaS directory is new: every submission is stored and checked (site reachable, real business software, not spam or a duplicate) before anything is listed. We contact the email given if we list it. There is nothing else to do now.";
+/** What happens after a successful submit (plain facts). No promise of a date: the directory is new. */
+export const NEXT_STEPS = "We check every submission (site reachable, real business software, not spam or a duplicate) and email the contact address, usually within a day. A product is listed only after the maker replies to that email to confirm, usually within a couple of days of the reply.";
 const DOCS = SAAS_OPENAPI;
 const SUBMITTED = SAAS_DIRECTORY + "/submitted", SUBMIT_ERROR = SAAS_DIRECTORY + "/submit-error";
 const IP_PER_HOUR = 20, IP_PER_DAY = 60, DOMAIN_PER_DAY = 25, DEDUPE_DAYS = 90;
@@ -48,11 +58,13 @@ export const FIELDS = {
   description: "required, 1-300 characters: one line on what the product does for a business",
   use_case: "optional, up to 1000 characters: who it is for, pricing model, anything a reviewer should know",
   contact_name: "optional, up to 120 characters: your name",
-  phone: "optional, up to 30 characters: a phone number to reach you about the listing (never shared or sold)",
+  phone: PHONE_FIELD,
   found_us_via: "optional, up to 200 characters: where you found this directory",
   via: "optional, up to 100 characters: the listing service or AI agent submitting",
   referrer: "optional, up to 300 characters: the page that sent you to us (the Referer header is used when empty)",
   utm_source: "optional, up to 100 characters (utm_medium, utm_campaign, utm_content too): campaign tags",
+  newsletter_opt_in: optInFieldDoc("Maker Notes"),
+  country: COUNTRY_FIELD_DOC,
   dry_run: "optional boolean (or ?dry_run=1, or POST /validate): validate only; nothing is stored",
 };
 
@@ -80,6 +92,9 @@ function clientIp(req: Request) {
 }
 const truthy = (v: unknown) => v === true || /^(1|true|yes|on)$/i.test(String(v ?? ""));
 const str = (v: unknown, max = 5000) => String(v ?? "").replace(/\u0000/g, "").trim().slice(0, max);
+// Until supabase/newsletter-region-optin-1229.sql has run, the table has no submitter_region / consent_basis: store without them.
+const missingConsentCols = (m: string) => /submitter_region|consent_basis/.test(m);
+const withoutConsentCols = <T extends Record<string, unknown>>(r: T) => { const { submitter_region: _r, consent_basis: _b, ...rest } = r; return rest; };
 
 async function readBody(req: Request): Promise<{ data: Record<string, unknown>; form: boolean }> {
   const ct = (req.headers.get("content-type") || "").toLowerCase();
@@ -115,9 +130,12 @@ async function listings(): Promise<Map<string, Listing>> {
 const STAGE: Record<string, string> = {
   new: "received, waiting for review",
   queued: "reviewed; being prepared for listing",
+  confirmed: "confirmed by the maker; the listing is being added",
+  listing: "confirmed by the maker; the listing is being added",
+  listed: "listed (or going live with the next site update)",
   building: "reviewed; being prepared for listing",
   built: "reviewed; being prepared for listing",
-  replied: "reviewed; we emailed the contact address",
+  replied: "checked; we emailed the contact address. It is listed after a reply to that email confirms it",
   skipped: "reviewed; not added to the directory for now",
 };
 
@@ -167,7 +185,7 @@ export async function handleSubmit(req: Request, opts: { fromPage?: string; dryR
   const dry = !!opts.dryRun || truthy(q.get("dry_run")) || truthy(q.get("validate_only")) || truthy(body.dry_run) || truthy(body.validate_only);
   const fail = (status: number, error: string, extra: Record<string, unknown> = {}) =>
     form ? redirect(SUBMIT_ERROR + "?reason=" + encodeURIComponent(status === 429 ? "limit" : "fields")) : out({ ok: false, error, ...extra, docs: DOCS }, status);
-  const okDone = (payload: Record<string, unknown>) => form ? redirect(SUBMITTED) : out({ ok: true, ...payload });
+  const okDone = (payload: Record<string, unknown>) => form ? redirect(SUBMITTED) : out({ ok: true, ...payload, feedback_url: FEEDBACK_URL });
 
   // Honeypot (the HTML form's hidden company_site field): answer like a success, store nothing.
   if (str(body.company_site)) return okDone({ status: "received" });
@@ -182,7 +200,8 @@ export async function handleSubmit(req: Request, opts: { fromPage?: string; dryR
   const description = str(body.description, 2000).replace(/\s+/g, " ");
   const use_case = str(body.use_case ?? body.notes, 1000) || null;
   const contact_name = str(body.contact_name, 120) || "(not given)";
-  const phone = str(body.phone, 200).replace(/[^0-9+() .-]/g, "").replace(/\s+/g, " ").slice(0, 30).trim() || null;
+  const phone = cleanPhone(body.phone); // optional (Dec 27 2026 loose 7-20 check); never a reason to reject, never logged
+  const warnings = phoneIgnored(body.phone, phone) ? { warnings: [PHONE_IGNORED] } : {};
   const host = hostOf(url);
   const problems: string[] = [];
   if (!tool_name) problems.push("tool_name is required");
@@ -210,7 +229,7 @@ export async function handleSubmit(req: Request, opts: { fromPage?: string; dryR
     const { data: dup, error } = await T().select("id,created_at,status")
       .or(`website_url.ilike.%//${host}%,website_url.ilike.%//www.${host}%`).gte("created_at", since(DEDUPE_DAYS * 86400000)).limit(1);
     if (error) return out({ ok: false, error: "Could not check right now, please retry in a minute." }, 503);
-    if (dup && dup.length) return okDone({ status: "duplicate", dry_run: dry, message: "We already have a submission for " + host + " (" + String(dup[0].created_at).slice(0, 10) + "). No need to send it again.", review: NEXT_STEPS, expected_listing_page: saasCategoryPage(category!) });
+    if (dup && dup.length) return okDone({ status: "duplicate", dry_run: dry, message: "We already have a submission for " + host + " (" + String(dup[0].created_at).slice(0, 10) + "). No need to send it again; we reply by email.", review: NEXT_STEPS, expected_listing_page: saasCategoryPage(category!) });
   }
 
   // ---- rate limits (stored rows only): per IP and per company email domain
@@ -231,6 +250,19 @@ export async function handleSubmit(req: Request, opts: { fromPage?: string; dryR
   }
 
   const heardForm = str(body.heard_from, 40);
+  // Dec 28 2026 (Robert: "if it's possible, we need to force opt-in. We are providing a value here."): every submission
+  // joins the newsletter; newsletter_opt_in=false and newsletter_opt_out are ignored. Unsubscribed, suppressed and bounced
+  // addresses are still never added (the row's insert trigger checks them) and an unsubscribe always wins.
+  // Dec 29 2026 (Robert: "same as others within law"; supabase/functions/_shared/newsletter-region.mjs): known region outside the
+  // EU/EEA/UK/CH -> added with the notice ('auto-notice'); EU/EEA/UK/CH -> only the ticked box ('checkbox'). The request country
+  // counts for our own web forms only. Dec 30 2026 (Robert approved): unknown region (web form or API/MCP) -> added with the
+  // same notice ('auto-notice-unknown-region'; was the unchecked box on the web, 'unknown-api' on API/MCP).
+  // Dec 30 2026: edge functions get no cf-ipcountry, so a web form sends a region token minted by the database (webCountry).
+  // Dec 30 2026 (country): API/MCP callers pass country (else the request header, else the email domain); EU/EEA/UK/CH
+  // join only with newsletter_opt_in true ('api-explicit'). Web forms send the picked country too (stricter only).
+  const web = form || str(body.from_page, 120) === "/content/saas/submit";
+  const consent = submitterConsent({ web, headerCountry: web ? await webCountry(req, body, db()) : requestCountry(req), body: { ...body, email } });
+  const { newsletter_opt_in } = consent;
   const via = str(body.via ?? body.submitted_via, 100).replace(/[\r\n\t<>]/g, " ") || agentFromUa(ua) || (opts.fromPage === "mcp" ? "MCP client" : null);
   const page = str(body.from_page, 120);
   const refHdr = str(req.headers.get("referer"), 1000);
@@ -249,12 +281,13 @@ export async function handleSubmit(req: Request, opts: { fromPage?: string; dryR
     source: form ? "html-form" : (fromPage === "/content/saas/submit" ? "form" : "api"), via,
     heard_from: HEARD.includes(heardForm) ? heardForm : "api",
     heard_detail: str(body.found_us_via ?? body.heard_detail, 200).replace(/[\r\n\t<>]/g, " ") || null,
-    user_agent: ua, client_ip_hash: ipHash,
+    user_agent: ua, client_ip_hash: ipHash, newsletter_opt_in, submitter_region: consent.submitter_region, consent_basis: consent.consent_basis,
     referrer, landing_path, utm_source: utm("utm_source"), utm_medium: utm("utm_medium"), utm_campaign: utm("utm_campaign"), utm_content: utm("utm_content"),
   };
-  if (dry) return out({ ok: true, dry_run: true, status: "valid", message: "Valid. Nothing was stored. Send the same request without dry_run to submit.", would_store: { ...row, client_ip_hash: undefined }, expected_listing_page: saasCategoryPage(category!) });
+  if (dry) return out({ ok: true, dry_run: true, status: "valid", message: "Valid. Nothing was stored. Send the same request without dry_run to submit.", would_store: { ...row, client_ip_hash: undefined }, ...warnings, expected_listing_page: saasCategoryPage(category!) });
 
-  const { data: ins, error } = await T().insert(row).select("id").single();
+  let { data: ins, error } = await T().insert(row).select("id").single();
+  if (error && missingConsentCols(error.message)) ({ data: ins, error } = await T().insert(withoutConsentCols(row)).select("id").single());
   if (error) {
     if (/too many/i.test(error.message)) return fail(429, "Too many submissions right now. Try again later.");
     console.error("saas insert", error.message);
@@ -262,11 +295,13 @@ export async function handleSubmit(req: Request, opts: { fromPage?: string; dryR
   }
   return okDone({
     status: "received", submission_id: ins?.id ?? null,
-    message: "Thanks, we have " + tool_name + ". " + NEXT_STEPS,
+    message: "Thanks, we have " + tool_name + ". We check every submission and email " + email + ", usually within a day. It is listed only after a reply to that email confirms it.",
     review: NEXT_STEPS,
     expected_listing_page: saasCategoryPage(category!),
+    newsletter_opt_in,
     check_status: "GET " + SAAS_SUBMIT_URL + "/check?website_url=" + encodeURIComponent(url) + "&email=<the same email>",
     next: SAAS_DIRECTORY,
+    ...warnings,
   });
 }
 
